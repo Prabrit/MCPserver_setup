@@ -52,10 +52,15 @@ async def keep_sinric_virtual_light_online():
             debug=True,
         )
 
-        client = SinricPro()
-        client.add_device(light)
+        try:
+            client = SinricPro(config, devices=[light])
+        except TypeError:
+            client = SinricPro()
+            logger.error(f"SinricPro methods: {[m for m in dir(client) if not m.startswith('_')]}")
+            return
+
         logger.info("Starting Sinric Pro virtual client for Room Light...")
-        await client.begin(config)
+        await client.connect()
     except Exception as e:
         logger.exception(f"Sinric Pro virtual client error: {e}")
 # 3. XiaoZhi Cloud WebSocket <-> FastMCP Bridge
