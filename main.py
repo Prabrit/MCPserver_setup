@@ -44,14 +44,20 @@ async def keep_sinric_virtual_light_online():
             return True
 
         light.on_power_state(on_power_state)
-        config = SinricProConfig(app_key=SINRIC_APP_KEY, app_secret=SINRIC_APP_SECRET)
-        client = SinricPro(config, [light])
+
+        config = SinricProConfig(
+            app_key=SINRIC_APP_KEY,
+            app_secret=SINRIC_APP_SECRET,
+            local_control=False,
+            debug=True,
+        )
+
+        client = SinricPro()
+        client.add_device(light)
         logger.info("Starting Sinric Pro virtual client for Room Light...")
-        await client.connect()
+        await client.begin(config)
     except Exception as e:
-        logger.error(f"Sinric Pro virtual client error: {e}")
-
-
+        logger.exception(f"Sinric Pro virtual client error: {e}")
 # 3. XiaoZhi Cloud WebSocket <-> FastMCP Bridge
 async def run_xiaozhi_mcp_bridge():
     if not MCP_ENDPOINT:
