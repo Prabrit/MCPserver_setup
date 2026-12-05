@@ -39,8 +39,8 @@ async def keep_sinric_virtual_light_online():
 
         light = SinricProLight(SINRIC_ROOM_LIGHT_ID)
 
-        async def on_power_state(device_id: str, state: bool) -> bool:
-            logger.info(f"Sinric virtual light ({device_id}) power state -> {state}")
+        async def on_power_state(state: bool) -> bool:
+            logger.info(f"Sinric virtual light ({SINRIC_ROOM_LIGHT_ID}) power state -> {state}")
             return True
 
         light.on_power_state(on_power_state)
@@ -49,7 +49,7 @@ async def keep_sinric_virtual_light_online():
             app_key=SINRIC_APP_KEY,
             app_secret=SINRIC_APP_SECRET,
             local_control=False,
-            debug=True,
+            debug=False,
         )
 
         client = SinricPro()
