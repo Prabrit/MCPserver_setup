@@ -2,6 +2,7 @@ import os
 import json
 import asyncio
 import requests
+import subprocess
 from datetime import datetime, timezone
 from fastmcp import FastMCP
 from google.oauth2.credentials import Credentials
@@ -89,6 +90,32 @@ def control_room_light(state: str) -> str:
     dev_id = SINRIC_DEVICES["room_light"]
     val = "On" if state.strip().lower() == "on" else "Off"
     return sinric_action(dev_id, "setPowerState", {"state": val})
+
+RAINMAKER_NODE_ID = os.getenv("RAINMAKER_NODE_ID", "YMwNnTuwdLGQJCsnW8MnBT")
+
+@mcp.tool()
+def control_extension_switch(switch_number: int, state: str) -> str:
+    """Turn a switch (1, 2, 3, or 4) on the ESP32 Smart Extension Board 'on' or 'off'."""
+    if switch_number not in (1, 2, 3, 4):
+        return "Error: switch_number must be 1, 2, 3, or 4."
+    s = state.strip().lower()
+    if s not in ("on", "off"):
+        return "Error: state must be 'on' or 'off'."
+    power_bool = (s == "on")
+    device_name = f"Switch {switch_number}"  # Matches deviceName_1..4 in your ESP32 sketch
+    payload = json.dumps({device_name: {"Power": power_bool}})
+    try:
+        res = subprocess.run(
+            ["esp-rainmaker-cli", "setparams", RAINMAKER_NODE_ID, "--data", payload],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if res.returncode == 0:
+            return f"{device_name} turned {s.upper()}."
+        return f"RainMaker error: {res.stderr.strip() or res.stdout.strip()}"
+    except Exception as e:
+        return f"Failed to control {device_name}: {e}"
 
 
 # --- Spotify Tools ---
