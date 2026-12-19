@@ -93,20 +93,23 @@ def control_room_light(state: str) -> str:
 
 RAINMAKER_NODE_ID = os.getenv("RAINMAKER_NODE_ID", "YMwNnTuwdLGQJCsnW8MnBT")
 
-# --- ESP RainMaker Setup (writes auth files from Render env vars) ---
-_rm_dir = os.path.expanduser("~/.espressif/rainmaker/profiles")
-_rm_global = os.getenv("RAINMAKER_GLOBAL_CONFIG")
-_rm_profiles = os.getenv("RAINMAKER_PROFILES")
-if _rm_global or _rm_profiles:
-    os.makedirs(_rm_dir, exist_ok=True)
-    if _rm_global:
-        with open(os.path.join(_rm_dir, "global_config.json"), "w", encoding="utf-8") as _f:
-            _f.write(_rm_global)
-    if _rm_profiles:
-        with open(os.path.join(_rm_dir, "profiles.json"), "w", encoding="utf-8") as _f:
-            _f.write(_rm_profiles)
-
-RAINMAKER_NODE_ID = os.getenv("RAINMAKER_NODE_ID", "YMwNnTuwdLGQJCsnW8MnBT")
+def _get_rainmaker_token() -> str:
+    cfg = json.loads(os.getenv("RAINMAKER_GLOBAL_CONFIG", "{}"))
+    refresh_token = cfg.get("refreshtoken")
+    if not refresh_token:
+        raise RuntimeError("Missing refreshtoken in RAINMAKER_GLOBAL_CONFIG")
+    resp = requests.post(
+        "https://3pauth.rainmaker.espressif.com/oauth2/token",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": "1h7ujqjs8140n17v0ahb4n51m2",
+            "refresh_token": refresh_token,
+        },
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        timeout=10,
+    )
+    resp.raise_for_status()
+    return resp.json()["access_token"]
 
 @mcp.tool()
 def control_extension_switch(switch_number: int, state: str) -> str:
@@ -116,24 +119,24 @@ def control_extension_switch(switch_number: int, state: str) -> str:
     s = state.strip().lower()
     if s not in ("on", "off"):
         return "Error: state must be 'on' or 'off'."
-    power_bool = (s == "on")
-    device_name = f"Switch {switch_number}"  # Matches deviceName_1..4 in your ESP32 sketch
-    payload = json.dumps({device_name: {"Power": power_bool}})
+    device_name = f"Switch {switch_number}"
+    payload = {device_name: {"Power": (s == "on")}}
     try:
-        res = subprocess.run(
-            ["esp-rainmaker-cli", "setparams", RAINMAKER_NODE_ID, "--data", payload],
-            capture_output=True,
-            text=True,
-            timeout=15,
+        token = _get_rainmaker_token()
+        url = f"https://api.rainmaker.espressif.com/v1/user/nodes/params?node_id={RAINMAKER_NODE_ID}"
+        resp = requests.put(
+            url,
+            headers={"Authorization": token, "Content-Type": "application/json"},
+            json=payload,
+            timeout=10,
         )
-        print(f"[RainMaker] rc={res.returncode} stdout={res.stdout!r} stderr={res.stderr!r}", flush=True)
-        if res.returncode == 0:
+        print(f"[RainMaker] status={resp.status_code} body={resp.text}", flush=True)
+        if resp.status_code == 200:
             return f"{device_name} turned {s.upper()}."
-        return f"RainMaker error: {res.stderr.strip() or res.stdout.strip()}"
+        return f"RainMaker API error ({resp.status_code}): {resp.text}"
     except Exception as e:
         print(f"[RainMaker] exception={e}", flush=True)
         return f"Failed to control {device_name}: {e}"
-
 # --- Spotify Tools ---
 @mcp.tool()
 def spotify_playback(command: str, search_query: str | None = None) -> str:
