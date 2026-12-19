@@ -93,6 +93,21 @@ def control_room_light(state: str) -> str:
 
 RAINMAKER_NODE_ID = os.getenv("RAINMAKER_NODE_ID", "YMwNnTuwdLGQJCsnW8MnBT")
 
+# --- ESP RainMaker Setup (writes auth files from Render env vars) ---
+_rm_dir = os.path.expanduser("~/.espressif/rainmaker/profiles")
+_rm_global = os.getenv("RAINMAKER_GLOBAL_CONFIG")
+_rm_profiles = os.getenv("RAINMAKER_PROFILES")
+if _rm_global or _rm_profiles:
+    os.makedirs(_rm_dir, exist_ok=True)
+    if _rm_global:
+        with open(os.path.join(_rm_dir, "global_config.json"), "w", encoding="utf-8") as _f:
+            _f.write(_rm_global)
+    if _rm_profiles:
+        with open(os.path.join(_rm_dir, "profiles.json"), "w", encoding="utf-8") as _f:
+            _f.write(_rm_profiles)
+
+RAINMAKER_NODE_ID = os.getenv("RAINMAKER_NODE_ID", "YMwNnTuwdLGQJCsnW8MnBT")
+
 @mcp.tool()
 def control_extension_switch(switch_number: int, state: str) -> str:
     """Turn a switch (1, 2, 3, or 4) on the ESP32 Smart Extension Board 'on' or 'off'."""
@@ -111,12 +126,13 @@ def control_extension_switch(switch_number: int, state: str) -> str:
             text=True,
             timeout=15,
         )
+        print(f"[RainMaker] rc={res.returncode} stdout={res.stdout!r} stderr={res.stderr!r}", flush=True)
         if res.returncode == 0:
             return f"{device_name} turned {s.upper()}."
         return f"RainMaker error: {res.stderr.strip() or res.stdout.strip()}"
     except Exception as e:
+        print(f"[RainMaker] exception={e}", flush=True)
         return f"Failed to control {device_name}: {e}"
-
 
 # --- Spotify Tools ---
 @mcp.tool()
